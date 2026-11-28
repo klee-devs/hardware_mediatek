@@ -7,7 +7,6 @@
 package org.lineageos.mediatek.incallservice;
 
 import android.media.AudioManager;
-import android.media.AudioPlaybackConfiguration;
 
 import android.telephony.TelephonyManager;
 import android.telephony.TelephonyCallback;
@@ -17,11 +16,8 @@ import android.content.IntentFilter;
 import android.content.Context;
 import android.app.Service;
 import android.os.IBinder;
-import android.os.Handler;
 
 import android.util.Log;
-
-import java.util.List;
 
 public class VolumeChangeService extends Service {
     public static final String LOG_TAG = "MediatekInCallService";
@@ -31,7 +27,6 @@ public class VolumeChangeService extends Service {
     private TelephonyManager mTelephonyManager;
     private VolumeChangeReceiver mVolumeChangeReceiver;
     private CallStateListener mCallStateListener;
-    private AudioManager.AudioPlaybackCallback mPlaybackCallback;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -40,10 +35,6 @@ public class VolumeChangeService extends Service {
 
     @Override
     public void onDestroy() {
-        if (mAudioManager != null && mPlaybackCallback != null) {
-            mAudioManager.unregisterAudioPlaybackCallback(mPlaybackCallback);
-            mPlaybackCallback = null;
-        }
         if (mVolumeChangeReceiver != null) {
             unregisterReceiver(mVolumeChangeReceiver);
             mVolumeChangeReceiver = null;
@@ -82,37 +73,13 @@ public class VolumeChangeService extends Service {
             }
         }
 
-        if (mPlaybackCallback == null) {
-            AudioManager.AudioPlaybackCallback callback =
-                    new AudioManager.AudioPlaybackCallback() {
-                @Override
-                public void onPlaybackConfigChanged(
-                        List<AudioPlaybackConfiguration> configs) {
-                    SuperVolumeUtils.syncAll(mAudioManager);
-                }
-            };
-            try {
-                mAudioManager.registerAudioPlaybackCallback(
-                        callback, new Handler(getMainLooper()));
-                mPlaybackCallback = callback;
-            } catch (IllegalArgumentException e) {
-                Log.e(LOG_TAG, "Unable to register audio playback callback", e);
-            }
-        }
-
-        // Do this before the optional telephony callback so media boost remains
-        // initialized if READ_PHONE_STATE is denied by the permission manager.
-        SuperVolumeUtils.syncAll(mAudioManager);
-
         if (mTelephonyManager != null && mCallStateListener == null) {
             CallStateListener listener = new CallStateListener(mAudioManager);
             try {
                 mTelephonyManager.registerTelephonyCallback(getMainExecutor(), listener);
                 mCallStateListener = listener;
             } catch (SecurityException | IllegalStateException e) {
-                Log.w(LOG_TAG,
-                        "Call-state monitoring unavailable; media volume boost remains active",
-                        e);
+                Log.w(LOG_TAG, "Call-state monitoring unavailable", e);
             }
         }
 

@@ -49,26 +49,6 @@ public class VolumeChangeReceiver extends BroadcastReceiver {
                 AudioSystem.STREAM_VOICE_CALL);
     }
 
-    private void handleMediaVolumeChange(Intent intent, boolean volumeChanged) {
-        int streamType = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_TYPE, -1);
-        if (!SuperVolumeUtils.supportsStream(streamType)) {
-            return;
-        }
-
-        int volumeIndex = volumeChanged
-                ? intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_VALUE, -1)
-                : -1;
-        SuperVolumeUtils.update(mAudioManager, streamType, volumeIndex);
-    }
-
-    public void syncSuperVolumes() {
-        SuperVolumeUtils.syncAll(mAudioManager);
-    }
-
-    public void syncMusicSuperVolume() {
-        SuperVolumeUtils.syncMusic(mAudioManager);
-    }
-
     private void handleVolumeStateChange(Intent intent) {
         boolean volumeChanged = AudioManager.VOLUME_CHANGED_ACTION.equals(intent.getAction());
         boolean routeChanged =
@@ -77,23 +57,7 @@ public class VolumeChangeReceiver extends BroadcastReceiver {
             return;
         }
 
-        if (volumeChanged) {
-            int streamType = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_TYPE, -1);
-            if (streamType == AudioManager.STREAM_VOICE_CALL) {
-                handleCallVolumeChange(intent, true);
-            } else {
-                handleMediaVolumeChange(intent, true);
-            }
-            return;
-        }
-
-        int streamType = intent.getIntExtra(AudioManager.EXTRA_VOLUME_STREAM_TYPE, -1);
-        if (SuperVolumeUtils.supportsStream(streamType)) {
-            handleMediaVolumeChange(intent, false);
-        } else if (streamType < 0) {
-            syncSuperVolumes();
-        }
-        handleCallVolumeChange(intent, false);
+        handleCallVolumeChange(intent, volumeChanged);
     }
 
     @Override
