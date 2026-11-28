@@ -19,6 +19,9 @@ PRODUCT_PACKAGES += \
     MssiFrameworkTelephonyOverlay \
     MssiTelephonyOverlay
 
+PRODUCT_PACKAGES_ENG += \
+    MssiCarrierConfigOverlay
+
 ifeq (,$(filter $(TARGET_BOARD_PLATFORM),$(MTK_NON_5G_PLATFORMS)))
 PRODUCT_PACKAGES += \
     MssiFrameworkTelephony5gOverlay
