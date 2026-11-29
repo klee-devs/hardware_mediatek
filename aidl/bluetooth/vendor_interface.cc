@@ -68,6 +68,12 @@ HC_BT_HDR* WrapPacketAndCopy(uint16_t event, const std::vector<uint8_t>& data) {
 }
 
 bool internal_command_event_match(const std::vector<uint8_t>& packet) {
+    if (packet.size() < kEventHeaderSize || packet[1] < 3 ||
+        packet.size() < kEventHeaderSize + packet[1]) {
+        ALOGE("%s: truncated command complete event (size=%zu, param_len=%u)", __func__,
+              packet.size(), packet.empty() ? 0U : static_cast<unsigned>(packet[1]));
+        return false;
+    }
     uint8_t event_code = packet[0];
     if (event_code != HCI_COMMAND_COMPLETE_EVENT) {
         ALOGE("%s: Unhandled event type %02X", __func__, event_code);
@@ -300,6 +306,30 @@ size_t VendorInterface::Send(PacketType type, const uint8_t* data, size_t length
         firmware_workarounds_.OnCommand(data, length);
     }
 
+    size_t min_length = 0;
+    switch (type) {
+      case PacketType::COMMAND:
+        min_length = 3;
+        break;
+      case PacketType::ACL_DATA:
+      case PacketType::ISO_DATA:
+        min_length = 4;
+        break;
+      case PacketType::SCO_DATA:
+        min_length = 3;
+        break;
+      case PacketType::EVENT:
+        min_length = 2;
+        break;
+      case PacketType::UNKNOWN:
+      default:
+        break;
+    }
+    if (length < min_length) {
+      ALOGE("%s: short HCI packet type=%u length=%zu", __func__, static_cast<uint8_t>(type), length);
+      return 0;
+    }
+
     std::unique_lock<std::mutex> lock(wakeup_mutex_);
     recent_activity_flag = true;
 
@@ -311,7 +341,8 @@ size_t VendorInterface::Send(PacketType type, const uint8_t* data, size_t length
         lpm_wake_deasserted = false;
         bt_vendor_lpm_wake_state_t wakeState = BT_VND_LPM_WAKE_ASSERT;
         lib_interface_->op(BT_VND_OP_LPM_WAKE_SET_STATE, &wakeState);
-        ALOGV("%s: Sent wake before (%02x)", __func__, data[0] | (data[1] << 8));
+        ALOGV("%s: Sent wake before (%02x)", __func__,
+              length >= 2 ? (data[0] | (data[1] << 8)) : 0);
     }
 
     return hci_->Send(type, data, length);
