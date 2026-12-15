@@ -50,6 +50,7 @@ class BluetoothDeathRecipient {
     void LinkToDeath(const std::shared_ptr<IBluetoothHciCallbacks>& cb) {
         mCb = cb;
         clientDeathRecipient_ = AIBinder_DeathRecipient_new(OnDeath);
+        AIBinder_DeathRecipient_setOnUnlinked(clientDeathRecipient_, [](void*) {});
         auto linkToDeathReturnStatus = AIBinder_linkToDeath(
                 mCb->asBinder().get(), clientDeathRecipient_, this /* cookie */);
         LOG_ALWAYS_FATAL_IF(linkToDeathReturnStatus != STATUS_OK,
@@ -58,9 +59,6 @@ class BluetoothDeathRecipient {
 
     void UnlinkToDeath(const std::shared_ptr<IBluetoothHciCallbacks>& cb) {
         LOG_ALWAYS_FATAL_IF(cb != mCb, "Unable to unlink mismatched pointers");
-        AIBinder_unlinkToDeath(mCb->asBinder().get(), clientDeathRecipient_, this /* cookie */);
-        AIBinder_DeathRecipient_delete(clientDeathRecipient_);
-        mCb = nullptr;
     }
 
     void serviceDied() {
@@ -145,7 +143,7 @@ ndk::ScopedAStatus BluetoothHci::initialize(const std::shared_ptr<IBluetoothHciC
     }
 
     mCb = cb;
-    mDeathRecipient->LinkToDeath(cb);
+    mDeathRecipient->LinkToDeath(mCb);
     {
         std::lock_guard<std::mutex> guard(mStateMutex);
         mState = HalState::ONE_CLIENT;
@@ -168,7 +166,6 @@ ndk::ScopedAStatus BluetoothHci::close() {
     }
     ALOGI("%s: HalState set moving to CLOSING", __func__);
     VendorInterface::Shutdown();
-    mDeathRecipient->UnlinkToDeath(mCb);
     {
         std::lock_guard<std::mutex> guard(mStateMutex);
         mState = HalState::READY;

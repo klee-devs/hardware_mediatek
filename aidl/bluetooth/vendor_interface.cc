@@ -247,7 +247,6 @@ bool VendorInterface::Open(InitializeCompleteCallback initialize_complete_cb,
         fd_watcher_.WatchFdForNonBlockingReads(fd_list[0],
                                                [h4_hci](int) { h4_hci->OnDataReady(); });
         hci_ = h4_hci;
-        userial_fd_ = fd_list[0];
     }
 
     // Initially, the power management is off.
@@ -273,7 +272,7 @@ void VendorInterface::Close() {
     if (hci_ != nullptr) {
         delete hci_;
         hci_ = nullptr;
-        lib_interface_->op(BT_VND_OP_USERIAL_CLOSE, &userial_fd_);
+        lib_interface_->op(BT_VND_OP_USERIAL_CLOSE, nullptr);
     }
 
     if (lib_interface_ != nullptr) {
@@ -296,6 +295,10 @@ void VendorInterface::Close() {
 }
 
 size_t VendorInterface::Send(PacketType type, const uint8_t* data, size_t length) {
+    if (type == PacketType::COMMAND) {
+        firmware_workarounds_.OnCommand(data, length);
+    }
+
     std::unique_lock<std::mutex> lock(wakeup_mutex_);
     recent_activity_flag = true;
 
@@ -358,6 +361,8 @@ void VendorInterface::HandleIncomingEvent(const std::vector<uint8_t>& hci_packet
         tINT_CMD_CBACK saved_cb = internal_command.cb;
         internal_command.cb = nullptr;
         saved_cb(bt_hdr);
+    } else if (auto event = firmware_workarounds_.RewriteEvent(hci_packet)) {
+        event_cb_(*event);
     } else {
         event_cb_(hci_packet);
     }
